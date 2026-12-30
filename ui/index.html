@@ -436,7 +436,7 @@
           <div class="card-title">AI Coding Agent Connectors</div>
           <div class="card-sub">Connect hooks and rules to your active project without overwriting your existing config files.</div>
         </div>
-        <button id="connectAllBtn" class="primary">Connect all 4</button>
+        <div style="display:flex;gap:8px;align-items:center"><button id="verifyMcpBtn">Verify MCP</button><button id="connectAllBtn" class="primary">Connect all 4</button></div>
       </div>
       <div id="intGrid" class="int-grid"></div>
     </div>
@@ -819,7 +819,7 @@
               ${connTag}
             </div>
             <div class="int-detail">${escapeHtml(a.detail)}</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">${cliTag}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">${cliTag}${a.mcpConfigured ? `<span class="pill clean">MCP live</span>` : `<span class="pill">MCP off</span>`}</div>
             <div class="int-actions">
               <button class="${a.connected ? '' : 'primary'} int-connect" data-agent="${escapeHtml(a.id)}">
                 ${a.connected ? 'Re-sync' : 'Connect'}
@@ -1007,6 +1007,34 @@
         await loadState();
       } catch (err) {
         showToast(err.message, 'err');
+      }
+    };
+
+    $('verifyMcpBtn').onclick = async () => {
+      playClick();
+      const btn = $('verifyMcpBtn');
+      const prev = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Verifying...';
+      try {
+        const res = await api('/api/verify', {
+          method: 'POST',
+          body: JSON.stringify({ project: state.activeProject }),
+        });
+        const mcpOk = res.mcpSelfTest && res.mcpSelfTest.ok;
+        const tools = res.mcpSelfTest ? res.mcpSelfTest.toolCount : 0;
+        if (res.ok && mcpOk) {
+          playPop();
+          toast(`Verified: MCP ready (${tools} tools) · ${res.connectedCount}/4 connectors valid`);
+        } else {
+          const issues = (res.checks || []).flatMap((c) => c.issues || []);
+          toast(`Issues: ${issues.join('; ') || 'MCP self-test failed'}`, true);
+        }
+      } catch (err) {
+        toast('Verify failed: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prev;
       }
     };
 

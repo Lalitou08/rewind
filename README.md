@@ -1,68 +1,77 @@
-# rewind v0.2.0
+# rewind
 
-**Local desktop-feel time-machine app & CLI for AI coding agents.**
+**Local time-machine app, CLI, and MCP server for AI coding agents.**
 
-Every square on the GitHub-style timeline is a saved snapshot. When **Claude Code**, **Codex / ChatGPT**, **Cursor**, or **Gemini CLI** breaks your project, open **`rewind`**, click any snapshot square, preview the exact line diff, and **rewind in one click** — with zero git history pollution and an automatic safety backup so you can even undo an undo.
+[![CI](https://github.com/nolanhq/rewind/actions/workflows/ci.yml/badge.svg)](https://github.com/nolanhq/rewind/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-D97757.svg)](LICENSE)
+[![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18.0.0-4ADE80.svg)](https://nodejs.org)
 
-- **Works everywhere:** macOS, Windows, and Linux (one-click launchers + optional Electron `.dmg` / `.exe` / `.AppImage` wrapper).
-- **100% local & offline-first:** Binds strictly to `127.0.0.1`, stores deduplicated SHA-256 blobs inside `.rewind/` (auto-ignored by `.gitignore`).
-- **Zero core runtime dependencies:** Pure Node.js 18+ built-ins.
-- **4 top AI coding agents built-in:** Claude Code, Codex / ChatGPT, Cursor, and Gemini CLI.
+`rewind` saves deduplicated micro-snapshots inside `.rewind/` without polluting your Git history. Inspect changes on a contribution-style heatmap colored by AI agent, preview line diffs, and restore any single file or the entire workspace in one click — with an automatic safety backup before every restore (even undo can be undone).
 
-## Quickstart
+Works across **macOS**, **Windows**, and **Linux** with **zero core dependencies**, **zero cloud**, and a built-in **Model Context Protocol (MCP)** server.
 
-### Option A — One-click launcher (no install needed)
-- **macOS:** double-click `installers/Launch-Rewind.command`
-- **Windows:** double-click `installers/Launch-Rewind.bat`
-- **Linux:** run `./installers/launch-rewind.sh` (or install `installers/rewind.desktop`)
+## Supported AI Coding Agents (with real MCP + Hooks)
 
-### Option B — CLI (`rewind`)
+| Agent | Integration Files | MCP Server |
+| --- | --- | --- |
+| **Claude Code** | `.claude/settings.json` hook, `.claude/skills/rewind/SKILL.md`, `.mcp.json` | Yes (`rewind-mcp`) |
+| **Cursor** | `.cursor/rules/rewind.mdc`, `.cursor/mcp.json` | Yes (`rewind-mcp`) |
+| **Gemini CLI** | `GEMINI.md`, `.gemini/skills/rewind/SKILL.md`, `.gemini/settings.json` | Yes (`rewind-mcp`) |
+| **Codex / ChatGPT** | Managed block in `AGENTS.md` (CLI + `rewind mcp`) | Yes (`rewind mcp`) |
+
+All integrations merge non-destructively (creating `.bak` backups if existing JSON is malformed) and disconnect cleanly without touching your other settings.
+
+## Quick Start
+
 ```bash
+git clone https://github.com/nolanhq/rewind.git
+cd rewind
 npm link
-cd /path/to/your-project
-rewind app              # opens the visual desktop dashboard
-rewind integrate all    # connects Claude Code, Codex, Cursor, and Gemini CLI
+
+# In any project directory
+rewind init
+rewind ui
 ```
 
-### Option C — Native desktop installer (optional Electron wrapper)
-```bash
-cd desktop
-npm install
-npm start               # native window
-npm run build:mac       # .dmg
-npm run build:win       # .exe
-npm run build:linux     # .AppImage
-```
+Full illustrated installation manual (macOS, Windows, Linux): [`docs/rewind-installation-guide.pdf`](docs/rewind-installation-guide.pdf)
 
 ## CLI Commands
 
-| Command | Description |
-| --- | --- |
-| `rewind app [--port N]` | Open the local visual dashboard (alias: `rewind ui`) |
-| `rewind init` | Initialize `.rewind/` and add it to `.gitignore` |
-| `rewind save [label...] [--agent NAME]` | Save a deduplicated snapshot |
-| `rewind list [--limit N] [--json]` | List snapshot timeline with agent tags |
-| `rewind diff [id] [file] [--json]` | Preview line-by-line changes vs snapshot |
-| `rewind restore <id> [file] [--dry-run]` | Roll back a single file or entire project (auto-backs up first) |
-| `rewind integrate [claude-code\|codex\|cursor\|gemini-cli\|all]` | Safely connect AI coding agents |
-| `rewind prune [--keep N]` | Delete old snapshots and garbage-collect unused blobs |
-| `rewind status` | Show snapshot count, unique objects, disk usage, and dirty files |
+```bash
+rewind ui [--port N] [--no-open]        # Open local visual HUD
+rewind init                             # Initialize .rewind/ and update .gitignore
+rewind save "before refactor" --agent claude-code
+rewind list [--limit N] [--json]        # Inspect snapshot timeline
+rewind diff [id] [file] [--json]        # Diff working tree vs snapshot
+rewind restore <id> [file] [--dry-run]  # Restore safely (auto-backs up first)
+rewind integrate [agent|all]            # Wire up hooks, rules, and local MCP configs
+rewind disconnect [agent|all]           # Cleanly remove rewind config from agent(s)
+rewind mcp [--project DIR]              # Run zero-cost local MCP server (stdio JSON-RPC 2.0)
+rewind verify [--json]                  # Self-test store, connectors, and MCP tools
+rewind prune [--keep N]                 # Remove old snapshots and orphaned blobs
+rewind status [--json]                  # Store stats and dirty file count
+```
 
-## Security & Reliability
+## Built-in MCP Tools (`bin/rewind-mcp.js`)
 
-- Strictly binds local HTTP UI to `127.0.0.1` (never exposed to the network).
-- Skips symlinks when scanning and rejects path-traversal (`../`) paths during restore.
-- Validates SHA-256 object hashes before reading blobs.
-- Every restore writes an automatic safety backup first so you can undo any rewind.
-- Non-destructive agent integration: safely merges into existing `.claude/settings.json` and uses managed comment blocks inside `AGENTS.md` / `GEMINI.md`.
+Run `rewind mcp` (or let `rewind integrate` configure it automatically) to expose 5 real tools over `stdio` JSON-RPC 2.0:
 
-## Testing
+- `rewind_status` — Store stats, dirty files, and connected agent status
+- `rewind_save` — Save a labeled deduplicated snapshot
+- `rewind_list` — List recent snapshots
+- `rewind_diff` — Diff current working tree against any snapshot (or single file)
+- `rewind_restore` — Restore a file or entire workspace (with automatic safety backup)
+
+## Verify Locally
 
 ```bash
 npm run check
 npm test
+node bin/rewind.js verify
 ```
+
+Includes unit tests, path-traversal security checks, full HTTP REST workflow tests, connector idempotency & disconnect tests, and a live spawned JSON-RPC 2.0 MCP stdio end-to-end test.
 
 ## License
 
-[MIT](LICENSE) — unofficial open-source project, not affiliated with Anthropic, OpenAI, Cursor, or Google.
+MIT © [Nolan (nolanhq)](https://github.com/nolanhq)

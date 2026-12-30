@@ -188,3 +188,89 @@ test('http server: serves HUD, folder browser, connectors, and full REST workflo
     fs.rmSync(regDir, { recursive: true, force: true });
   }
 });
+
+import { spawn } from 'node:child_process';
+import { verifyIntegrations } from '../src/integrations.js';
+
+test('mcp stdio server: real JSON-RPC initialize, tools/list, save, status, diff, and restore', async () => {
+  const dir = makeTempDir();
+  fs.writeFileSync(path.join(dir, 'app.js'), 'export const v = 1;\n', 'utf8');
+
+  const mcpBin = path.resolve('bin/rewind-mcp.js');
+  const child = spawn(process.execPath, [mcpBin, '--project', dir], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+
+  const responses = [];
+  let buf = '';
+  child.stdout.on('data', (chunk) => {
+    buf += chunk.toString('utf8');
+    let nl;
+    while ((nl = buf.indexOf('\n')) !== -1) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (line) responses.push(JSON.parse(line));
+    }
+  });
+
+  const send = (obj) => child.stdin.write(JSON.stringify(obj) + '\n');
+  const waitFor = async (id) => {
+    for (let i = 0; i < 60; i += 1) {
+      const found = responses.find((r) => r.id === id);
+      if (found) return found;
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    throw new Error(`Timed out waiting for MCP response id=${id}`);
+  };
+
+  try {
+    send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } });
+    const initRes = await waitFor(1);
+    assert.equal(initRes.result.serverInfo.name, 'rewind');
+
+    send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    const listRes = await waitFor(2);
+    const names = listRes.result.tools.map((t) => t.name);
+    assert.ok(names.includes('rewind_save'));
+    assert.ok(names.includes('rewind_restore'));
+    assert.ok(names.includes('rewind_diff'));
+
+    send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'rewind_save', arguments: { label: 'mcp initial', agent: 'claude-code' } } });
+    const saveRes = await waitFor(3);
+    const saved = JSON.parse(saveRes.result.content[0].text);
+    assert.equal(saved.skipped, false);
+    const snapId = saved.snapshot.id;
+
+    // Modify file and diff via MCP
+    fs.writeFileSync(path.join(dir, 'app.js'), 'export const v = 999;\n', 'utf8');
+    send({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'rewind_diff', arguments: { id: snapId } } });
+    const diffRes = await waitFor(4);
+    const diffData = JSON.parse(diffRes.result.content[0].text);
+    assert.equal(diffData.entries.length, 1);
+    assert.equal(diffData.entries[0].path, 'app.js');
+
+    // Restore via MCP
+    send({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'rewind_restore', arguments: { id: snapId } } });
+    await waitFor(5);
+    assert.equal(fs.readFileSync(path.join(dir, 'app.js'), 'utf8'), 'export const v = 1;\n');
+  } finally {
+    child.kill();
+  }
+});
+
+test('integrations: wires up real MCP json configs and passes verifyIntegrations', () => {
+  const dir = makeTempDir();
+  integrateAgent(dir, 'all');
+  assert.ok(fs.existsSync(path.join(dir, '.mcp.json')));
+  assert.ok(fs.existsSync(path.join(dir, '.cursor', 'mcp.json')));
+  assert.ok(fs.existsSync(path.join(dir, '.gemini', 'settings.json')));
+
+  const report = verifyIntegrations(dir);
+  assert.equal(report.ok, true);
+  assert.equal(report.connectedCount, 4);
+
+  disconnectAgent(dir, 'all');
+  assert.equal(fs.existsSync(path.join(dir, '.mcp.json')), false);
+  assert.equal(fs.existsSync(path.join(dir, '.cursor', 'mcp.json')), false);
+  assert.equal(fs.existsSync(path.join(dir, '.gemini', 'settings.json')), false);
+});

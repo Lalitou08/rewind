@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import * as rewind from '../src/engine.js';
-import { getIntegrationStatus, integrateAgent } from '../src/integrations.js';
+import { disconnectAgent, getIntegrationStatus, integrateAgent, verifyIntegrations } from '../src/integrations.js';
+import { handleMcpRequest, startMcpStdioServer } from '../src/mcp.js';
 import { startApp } from '../src/server.js';
 
 const COLORS = process.stdout.isTTY
@@ -63,7 +64,10 @@ ${COLORS.bold}Usage:${COLORS.reset}
   rewind list [--limit N] [--json]          Show snapshot timeline
   rewind diff [id] [file] [--json]          Compare working tree against snapshot
   rewind restore <id> [file] [options]      Restore a snapshot or single file (auto-backs up first)
-  rewind integrate [agent|all] [--json]     Connect Claude Code, Codex, Cursor, or Gemini CLI
+  rewind integrate [agent|all] [--json]     Connect Claude Code, Codex, Cursor, or Gemini CLI (+ MCP)
+  rewind disconnect [agent|all] [--json]    Cleanly remove rewind hooks/rules/MCP from agent(s)
+  rewind mcp [--project DIR]                Start local zero-cost MCP server (stdio JSON-RPC)
+  rewind verify [--json]                    Verify store, agent configs, and live MCP tools
   rewind prune [--keep N] [--json]          Remove old snapshots and garbage-collect blobs
   rewind status [--json]                    Show store statistics
   rewind help                               Show this help message
@@ -212,6 +216,49 @@ function main() {
       for (const a of result) {
         const mark = a.connected ? `${COLORS.green}[connected]${COLORS.reset}` : `${COLORS.dim}[not connected]${COLORS.reset}`;
         console.log(`  ${mark} ${a.name} (${a.id}) — ${COLORS.dim}${a.detail}${COLORS.reset}`);
+      }
+      break;
+    }
+
+    case 'disconnect': {
+      const target = positional[0] || 'all';
+      const result = disconnectAgent(cwd, target);
+      if (flags.json) {
+        console.log(JSON.stringify(result, null, 2));
+        break;
+      }
+      console.log(`${COLORS.green}OK${COLORS.reset} Disconnected ${target}.`);
+      break;
+    }
+
+    case 'mcp': {
+      const projIdx = rest.indexOf('--project');
+      const project = projIdx !== -1 && rest[projIdx + 1] ? rest[projIdx + 1] : cwd;
+      startMcpStdioServer({ project });
+      break;
+    }
+
+    case 'verify': {
+      const verification = verifyIntegrations(cwd);
+      const mcpInit = handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, cwd);
+      const mcpTools = handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, cwd);
+      const report = {
+        ...verification,
+        mcpSelfTest: {
+          ok: Boolean(mcpInit?.result?.serverInfo?.name === 'rewind' && Array.isArray(mcpTools?.result?.tools)),
+          toolCount: mcpTools?.result?.tools?.length || 0,
+          tools: (mcpTools?.result?.tools || []).map((t) => t.name),
+        },
+      };
+      if (flags.json) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(`${COLORS.bold}rewind verify${COLORS.reset} — MCP: ${report.mcpSelfTest.ok ? COLORS.green + 'OK' : COLORS.red + 'FAIL'}${COLORS.reset} (${report.mcpSelfTest.toolCount} tools)`);
+        for (const c of report.checks) {
+          const badge = !c.connected ? `${COLORS.dim}[off]${COLORS.reset}` : (c.ok ? `${COLORS.green}[ok]${COLORS.reset}` : `${COLORS.red}[issue]${COLORS.reset}`);
+          console.log(`  ${badge} ${c.name} — MCP:${c.mcpConfigured ? 'yes' : 'no'} CLI:${c.cliDetected ? 'yes' : 'no'}`);
+          for (const issue of c.issues) console.log(`      ${COLORS.yellow}! ${issue}${COLORS.reset}`);
+        }
       }
       break;
     }

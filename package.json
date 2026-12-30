@@ -1,10 +1,11 @@
 {
   "name": "rewind-app",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local desktop-feel time-machine app & CLI for AI coding agents (Claude Code, Codex/ChatGPT, Cursor, Gemini CLI). Zero core dependencies, cross-platform (macOS, Windows, Linux).",
   "type": "module",
   "bin": {
-    "rewind": "./bin/rewind.js"
+    "rewind": "./bin/rewind.js",
+    "rewind-mcp": "./bin/rewind-mcp.js"
   },
   "main": "./src/engine.js",
   "exports": {
@@ -24,7 +25,8 @@
     "test": "node --test",
     "start": "node ./bin/rewind.js app",
     "ui": "node ./bin/rewind.js ui",
-    "check": "node --check ./bin/rewind.js ./src/store.js ./src/scanner.js ./src/diff.js ./src/engine.js ./src/integrations.js ./src/server.js ./src/registry.js"
+    "check": "node --check ./bin/rewind.js ./bin/rewind-mcp.js ./src/store.js ./src/scanner.js ./src/diff.js ./src/engine.js ./src/integrations.js ./src/mcp.js ./src/server.js ./src/registry.js",
+    "mcp": "node ./bin/rewind-mcp.js"
   },
   "engines": {
     "node": ">=18.0.0"
@@ -47,6 +49,6 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Lalitou08/rewind.git"
+    "url": "https://github.com/nolanhq/rewind.git"
   }
 }

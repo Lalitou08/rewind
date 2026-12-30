@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as rewind from './engine.js';
-import { disconnectAgent, getIntegrationStatus, integrateAgent } from './integrations.js';
+import { disconnectAgent, getIntegrationStatus, integrateAgent, verifyIntegrations } from './integrations.js';
+import { handleMcpRequest } from './mcp.js';
 import { listProjects, registerProject, removeProject } from './registry.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -146,7 +147,7 @@ export function createAppServer({ defaultProject = process.cwd(), registryFile }
       }
 
       if (req.method === 'GET' && pathname === '/api/health') {
-        sendJson(res, 200, { ok: true, app: 'rewind', version: '1.0.0' });
+        sendJson(res, 200, { ok: true, app: 'rewind', version: '1.1.0', mcp: true });
         return;
       }
 
@@ -247,6 +248,24 @@ export function createAppServer({ defaultProject = process.cwd(), registryFile }
         const project = resolveProject(body.project);
         const integrations = disconnectAgent(project, body.agent || 'all');
         sendJson(res, 200, { integrations });
+        return;
+      }
+
+
+      if (req.method === 'POST' && pathname === '/api/verify') {
+        const body = await readJsonBody(req);
+        const project = resolveProject(body.project);
+        const verification = verifyIntegrations(project);
+        const mcpInit = handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, project);
+        const mcpTools = handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, project);
+        sendJson(res, 200, {
+          ...verification,
+          mcpSelfTest: {
+            ok: Boolean(mcpInit?.result?.serverInfo?.name === 'rewind' && Array.isArray(mcpTools?.result?.tools)),
+            toolCount: mcpTools?.result?.tools?.length || 0,
+            tools: (mcpTools?.result?.tools || []).map((t) => t.name),
+          },
+        });
         return;
       }
 
