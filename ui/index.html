@@ -1,0 +1,1082 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>rewind — Time-machine for AI coding agents</title>
+  <style>
+    :root {
+      --bg: #141413;
+      --surface: #1c1c1a;
+      --surface-2: #242421;
+      --surface-3: #2d2d29;
+      --border: #34332e;
+      --border-light: #4e4c45;
+      --cream: #faf9f5;
+      --muted: #a8a49b;
+      --dim: #75736b;
+      --terra: #d97757;
+      --terra-soft: #f29c7e;
+      --terra-glow: rgba(217, 119, 87, 0.22);
+      --green: #4ade80;
+      --green-bg: rgba(74, 222, 128, 0.12);
+      --red: #f87171;
+      --red-bg: rgba(248, 113, 113, 0.12);
+      --blue: #60a5fa;
+      --amber: #fbbf24;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background:
+        radial-gradient(960px 540px at 50% -130px, rgba(217, 119, 87, 0.18), transparent 68%),
+        var(--bg);
+      color: var(--cream);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .shell {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 18px 22px 36px;
+    }
+
+    /* Header HUD */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 18px;
+      background: rgba(28, 28, 26, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      backdrop-filter: blur(14px);
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 11px;
+      background: var(--terra); display: grid; place-items: center;
+      box-shadow: 0 4px 16px rgba(217, 119, 87, 0.35);
+      flex-shrink: 0;
+    }
+    .brand-name { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--muted);
+    }
+    .pill.clean { background: var(--green-bg); border-color: rgba(74, 222, 128, 0.35); color: var(--green); }
+    .pill.dirty { background: var(--red-bg); border-color: rgba(248, 113, 113, 0.35); color: var(--red); }
+    .pill.git { font-family: var(--font-mono); color: var(--terra-soft); border-color: rgba(217, 119, 87, 0.35); }
+    .pulse-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    select, input[type="text"] {
+      background: var(--surface-2); color: var(--cream);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 12px; font-size: 13px; font-family: inherit;
+      outline: none; transition: border-color 0.15s ease;
+    }
+    select:focus, input[type="text"]:focus { border-color: var(--terra); }
+
+    button {
+      cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 600;
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 13px; background: var(--surface-2); color: var(--cream);
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover:not(:disabled) { border-color: var(--border-light); background: var(--surface-3); }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--terra); border-color: var(--terra); color: #19120f; }
+    button.primary:hover:not(:disabled) { background: var(--terra-soft); border-color: var(--terra-soft); }
+    button.danger { background: var(--red-bg); border-color: rgba(248, 113, 113, 0.35); color: var(--red); }
+    button.ghost { background: transparent; }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .tabs {
+      display: flex; gap: 5px; padding: 4px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    }
+    .tab { border: none; background: transparent; color: var(--muted); padding: 7px 14px; border-radius: 8px; }
+    .tab.active { background: var(--surface-2); color: var(--cream); }
+
+    .save-bar {
+      display: flex; gap: 8px; align-items: center; flex: 1; max-width: 650px; min-width: 280px;
+    }
+    .save-bar input { flex: 1; }
+
+    /* Main Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.38fr) minmax(340px, 0.92fr);
+      gap: 16px;
+    }
+    @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .card-head {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .card-title { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    .card-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+
+    /* Filters */
+    .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: transparent; color: var(--muted);
+    }
+    .chip.active { background: var(--surface-2); color: var(--cream); border-color: var(--border-light); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+    /* Heatmap */
+    .heatmap-wrap {
+      background: #161614; border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px; overflow-x: auto; position: relative;
+    }
+    .heatmap {
+      display: grid;
+      grid-template-columns: repeat(16, 1fr);
+      gap: 7px;
+      min-width: 480px;
+    }
+    .cell {
+      aspect-ratio: 1;
+      border-radius: 7px;
+      background: #252421;
+      border: 2px solid transparent;
+      position: relative;
+      cursor: pointer;
+      transition: transform 0.1s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .cell.empty { cursor: default; opacity: 0.35; }
+    .cell:not(.empty):hover { transform: scale(1.1); border-color: var(--cream); z-index: 3; }
+    .cell.selected {
+      border-color: var(--terra-soft) !important;
+      box-shadow: 0 0 0 3px var(--terra-glow);
+    }
+    .cell.lvl-1 { background: #522f24; }
+    .cell.lvl-2 { background: #80422f; }
+    .cell.lvl-3 { background: #b25c41; }
+    .cell.lvl-4 { background: #d97757; }
+    .cell .agent-pin {
+      position: absolute; top: 4px; right: 4px;
+      width: 6px; height: 6px; border-radius: 50%;
+    }
+
+    .tooltip {
+      position: fixed;
+      pointer-events: none;
+      background: #111110;
+      border: 1px solid var(--border-light);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 12px;
+      color: var(--cream);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      z-index: 100;
+      display: none;
+      max-width: 260px;
+    }
+
+    .legend {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-top: 12px; font-size: 11.5px; color: var(--dim); flex-wrap: wrap; gap: 10px;
+    }
+    .legend-scale { display: flex; align-items: center; gap: 5px; }
+    .legend-box { width: 12px; height: 12px; border-radius: 3px; }
+
+    /* Snapshot list */
+    .snap-list { margin-top: 14px; display: flex; flex-direction: column; gap: 7px; max-height: 245px; overflow-y: auto; }
+    .snap-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 12px; border-radius: 11px;
+      background: #171715; border: 1px solid transparent; cursor: pointer;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .snap-row:hover { border-color: var(--border); }
+    .snap-row.selected { border-color: var(--terra); background: rgba(217, 119, 87, 0.09); }
+    .snap-id { font-family: var(--font-mono); font-size: 12px; color: var(--terra-soft); }
+    .snap-label { font-size: 13px; font-weight: 600; }
+    .snap-meta { font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
+
+    /* Inspector */
+    .file-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; margin-bottom: 14px; }
+    .file-item { border: 1px solid var(--border); border-radius: 11px; background: #161614; overflow: hidden; }
+    .file-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 12px; cursor: pointer;
+    }
+    .file-path { font-family: var(--font-mono); font-size: 12px; word-break: break-all; }
+    .badge { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; text-transform: uppercase; }
+    .badge.added { background: var(--green-bg); color: var(--green); }
+    .badge.deleted { background: var(--red-bg); color: var(--red); }
+    .badge.modified { background: rgba(217, 119, 87, 0.16); color: var(--terra-soft); }
+
+    .diff-box {
+      padding: 10px 12px; border-top: 1px solid var(--border);
+      font-family: var(--font-mono); font-size: 11.5px; line-height: 1.5;
+      overflow-x: auto; white-space: pre; background: #10100f;
+      display: none;
+    }
+    .file-item.open .diff-box { display: block; }
+    .diff-add { color: var(--green); }
+    .diff-del { color: var(--red); }
+    .diff-ctx { color: var(--dim); }
+
+    .restore-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .restore-actions .primary { flex: 1; padding: 11px 16px; font-size: 14px; }
+
+    /* Integrations */
+    .int-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .int-card {
+      background: #171715; border: 1px solid var(--border); border-radius: 16px;
+      padding: 18px; display: flex; flex-direction: column; gap: 11px;
+    }
+    .int-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .int-name { font-size: 17px; font-weight: 700; }
+    .int-detail { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
+    .int-files { font-family: var(--font-mono); font-size: 11px; color: var(--dim); }
+    .int-actions { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 4px; }
+
+    /* Stats Strip */
+    .stats {
+      display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 12px; margin-top: 16px; align-items: stretch;
+    }
+    @media (max-width: 820px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+    .stat {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 13px 16px;
+    }
+    .stat-label { font-size: 11.5px; color: var(--muted); }
+    .stat-val { font-size: 21px; font-weight: 700; margin-top: 4px; font-family: var(--font-mono); }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.68);
+      display: none; place-items: center; z-index: 50; padding: 20px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      width: 100%; max-width: 560px; background: var(--surface);
+      border: 1px solid var(--border-light); border-radius: 18px; padding: 22px;
+    }
+    .modal h3 { font-size: 18px; margin-bottom: 6px; }
+    .modal p { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+    .modal input { width: 100%; margin-bottom: 10px; font-family: var(--font-mono); }
+    .browser-list {
+      max-height: 240px; overflow-y: auto; border: 1px solid var(--border);
+      border-radius: 12px; background: #141413; margin-bottom: 14px; padding: 6px;
+    }
+    .browser-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 13px;
+      font-family: var(--font-mono);
+    }
+    .browser-row:hover { background: var(--surface-2); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    pre.config-preview {
+      max-height: 300px; overflow: auto; background: #10100f;
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; font-family: var(--font-mono); font-size: 11.5px;
+      color: var(--cream); margin-bottom: 12px; white-space: pre-wrap;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed; right: 22px; bottom: 22px;
+      background: var(--surface-2); border: 1px solid var(--border-light);
+      color: var(--cream); padding: 12px 16px; border-radius: 12px;
+      font-size: 13px; display: none; align-items: center; gap: 12px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); z-index: 60;
+    }
+    .toast.show { display: flex; }
+    .toast.ok { border-color: rgba(74, 222, 128, 0.55); }
+    .toast.err { border-color: rgba(248, 113, 113, 0.55); }
+
+    .hidden { display: none !important; }
+    .empty-msg { font-size: 13px; color: var(--muted); padding: 26px 0; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M11 6L4 12L11 18V6Z" fill="#FAF9F5"/>
+            <path d="M20 6L13 12L20 18V6Z" fill="#FAF9F5"/>
+          </svg>
+        </div>
+        <div class="brand-name">rewind</div>
+        <span id="statusPill" class="pill clean"><span class="pulse-dot"></span>Ready</span>
+        <span id="gitPill" class="pill git hidden"></span>
+      </div>
+
+      <div class="header-actions">
+        <select id="projectSelect" title="Active project"></select>
+        <button id="addProjectBtn">+ Add Project</button>
+        <button id="soundToggleBtn" class="ghost" title="Toggle tactile sound effects">Sound: ON</button>
+        <button id="refreshBtn" class="ghost" title="Shortcut: R">Refresh</button>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="tabs">
+        <button class="tab active" data-tab="timeline">Timeline</button>
+        <button class="tab" data-tab="integrations" id="integrationsTabBtn">Connectors (0/4)</button>
+      </div>
+
+      <form id="saveForm" class="save-bar">
+        <input id="saveLabel" type="text" placeholder="Snapshot label (Ctrl/Cmd+S to save)" />
+        <select id="saveAgent" title="Agent attribution">
+          <option value="claude-code">Claude Code</option>
+          <option value="codex">Codex / ChatGPT</option>
+          <option value="cursor">Cursor</option>
+          <option value="gemini-cli">Gemini CLI</option>
+          <option value="manual">Manual</option>
+        </select>
+        <button type="submit" class="primary">Save</button>
+      </form>
+    </div>
+
+    <!-- Timeline Tab -->
+    <div id="tab-timeline" class="grid">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Snapshot Timeline</div>
+            <div class="card-sub">Every square is a local save point — hover to inspect, click to preview &amp; rewind.</div>
+          </div>
+          <span id="projectPathHint" class="pill" style="font-family:var(--font-mono)"></span>
+        </div>
+
+        <div class="filters" id="agentFilters">
+          <button class="chip active" data-agent="all">All</button>
+          <button class="chip" data-agent="claude-code"><span class="dot" style="background:#D97757"></span>Claude Code</button>
+          <button class="chip" data-agent="codex"><span class="dot" style="background:#4ADE80"></span>Codex</button>
+          <button class="chip" data-agent="cursor"><span class="dot" style="background:#60A5FA"></span>Cursor</button>
+          <button class="chip" data-agent="gemini-cli"><span class="dot" style="background:#FBBF24"></span>Gemini CLI</button>
+        </div>
+
+        <div class="heatmap-wrap">
+          <div id="heatmap" class="heatmap"></div>
+          <div class="legend">
+            <div class="legend-scale">
+              <span>Less</span>
+              <span class="legend-box" style="background:#252421"></span>
+              <span class="legend-box" style="background:#522f24"></span>
+              <span class="legend-box" style="background:#80422f"></span>
+              <span class="legend-box" style="background:#b25c41"></span>
+              <span class="legend-box" style="background:#d97757"></span>
+              <span>More changes</span>
+            </div>
+            <span>Local-only · Zero git pollution</span>
+          </div>
+        </div>
+
+        <div id="snapList" class="snap-list"></div>
+      </section>
+
+      <aside class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Changes preview</div>
+            <div id="inspectorSub" class="card-sub">Select a snapshot to compare against your working files.</div>
+          </div>
+          <span id="inspectorAgent" class="pill hidden"></span>
+        </div>
+
+        <div id="fileList" class="file-list">
+          <div class="empty-msg">No snapshot selected yet.</div>
+        </div>
+
+        <div class="restore-actions">
+          <button id="dryRunBtn" disabled>Preview</button>
+          <button id="restoreBtn" class="primary" disabled>Rewind to this point</button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Integrations Tab -->
+    <div id="tab-integrations" class="card hidden">
+      <div class="card-head">
+        <div>
+          <div class="card-title">AI Coding Agent Connectors</div>
+          <div class="card-sub">Connect hooks and rules to your active project without overwriting your existing config files.</div>
+        </div>
+        <button id="connectAllBtn" class="primary">Connect all 4</button>
+      </div>
+      <div id="intGrid" class="int-grid"></div>
+    </div>
+
+    <!-- Stats Strip -->
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-label">Snapshots</div>
+        <div id="statSnaps" class="stat-val">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Unique Objects</div>
+        <div id="statObjs" class="stat-val">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Disk Used</div>
+        <div id="statBytes" class="stat-val">0 B</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Unsaved Changes</div>
+        <div id="statDirty" class="stat-val">0</div>
+      </div>
+      <button id="pruneBtn" class="stat" style="display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-width:120px" title="Keep latest 50 snapshots and remove unused blobs">
+        <span style="font-size:13px;font-weight:700">Prune old</span>
+        <span style="font-size:11px;color:var(--muted)">Keep latest 50</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Floating Heatmap Tooltip -->
+  <div id="tooltip" class="tooltip"></div>
+
+  <!-- Visual Folder Browser Modal -->
+  <div id="projectModal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Add a local project</h3>
+      <p>Browse folders below or paste any path on your Mac, Windows, or Linux machine.</p>
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <input id="projectPathInput" type="text" placeholder="/path/to/your/project" style="margin:0;flex:1" />
+        <button id="browseUpBtn">Up</button>
+      </div>
+      <div id="browserList" class="browser-list"></div>
+      <div class="modal-actions">
+        <button id="cancelProjectBtn">Cancel</button>
+        <button id="confirmProjectBtn" class="primary">Use this folder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Config Preview Modal -->
+  <div id="previewModal" class="modal-backdrop">
+    <div class="modal">
+      <h3 id="previewTitle">Connector files</h3>
+      <p id="previewSub">Exact configuration managed by rewind in this project.</p>
+      <div id="previewBody"></div>
+      <div class="modal-actions">
+        <button id="closePreviewBtn" class="primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">
+    <span id="toastText"></span>
+    <button id="toastUndoBtn" class="hidden">Undo</button>
+  </div>
+
+  <script>
+    const AGENT_COLORS = {
+      'claude-code': '#D97757',
+      'codex': '#4ADE80',
+      'cursor': '#60A5FA',
+      'gemini-cli': '#FBBF24',
+      'manual': '#A8A49B',
+    };
+    const AGENT_LABELS = {
+      'claude-code': 'Claude Code',
+      'codex': 'Codex',
+      'cursor': 'Cursor',
+      'gemini-cli': 'Gemini CLI',
+      'manual': 'Manual',
+    };
+
+    const state = {
+      activeProject: null,
+      snapshots: [],
+      integrations: [],
+      selectedId: null,
+      agentFilter: 'all',
+      lastBackupId: null,
+      soundOn: true,
+      browseParent: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    // Subtle Web Audio tactile clicks & restore chime (no external audio files)
+    let audioCtx = null;
+    function playTone(freq, dur = 0.04, type = 'sine', gain = 0.05) {
+      if (!state.soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        g.gain.setValueAtTime(gain, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch {}
+    }
+    function playClick() { playTone(680, 0.032, 'triangle', 0.045); }
+    function playPop() { playTone(520, 0.07, 'sine', 0.06); setTimeout(() => playTone(740, 0.08, 'sine', 0.05), 45); }
+    function playChime() {
+      [261.63, 329.63, 392.0, 523.25].forEach((f, i) => setTimeout(() => playTone(f, 0.28, 'sine', 0.05), i * 65));
+    }
+
+    function formatBytes(b) {
+      if (b < 1024) return b + ' B';
+      if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+      return (b / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function showToast(msg, type = 'ok', undoId = null) {
+      const t = $('toast');
+      $('toastText').textContent = msg;
+      t.className = 'toast show ' + type;
+      const undoBtn = $('toastUndoBtn');
+      if (undoId) {
+        state.lastBackupId = undoId;
+        undoBtn.classList.remove('hidden');
+      } else {
+        undoBtn.classList.add('hidden');
+      }
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => t.classList.remove('show'), undoId ? 7000 : 3500);
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    async function loadState(projectPath = state.activeProject, silent = false) {
+      const qs = projectPath ? '?project=' + encodeURIComponent(projectPath) : '';
+      const data = await api('/api/state' + qs);
+      state.activeProject = data.project.path;
+      state.snapshots = data.snapshots;
+      state.integrations = data.integrations;
+
+      const sel = $('projectSelect');
+      sel.innerHTML = data.projects.map((p) =>
+        `<option value="${escapeHtml(p.path)}" ${p.path === state.activeProject ? 'selected' : ''}>${escapeHtml(p.name)}</option>`
+      ).join('');
+
+      const shortPath = data.project.path.length > 44
+        ? '...' + data.project.path.slice(-41)
+        : data.project.path;
+      $('projectPathHint').textContent = shortPath;
+      $('projectPathHint').title = data.project.path;
+
+      const gitPill = $('gitPill');
+      if (data.project.git?.isRepo) {
+        gitPill.textContent = `git: ${data.project.git.branch || 'HEAD'}`;
+        gitPill.classList.remove('hidden');
+      } else {
+        gitPill.classList.add('hidden');
+      }
+
+      const connectedCount = data.integrations.filter((a) => a.connected).length;
+      $('integrationsTabBtn').textContent = `Connectors (${connectedCount}/4)`;
+
+      $('statSnaps').textContent = data.status.snapshotCount;
+      $('statObjs').textContent = data.status.objectCount;
+      $('statBytes').textContent = formatBytes(data.status.totalBytes);
+      $('statDirty').textContent = data.status.dirtyCount;
+
+      const pill = $('statusPill');
+      if (data.status.dirtyCount > 0) {
+        pill.className = 'pill dirty';
+        pill.innerHTML = `<span class="pulse-dot"></span>${data.status.dirtyCount} changed`;
+      } else {
+        pill.className = 'pill clean';
+        pill.innerHTML = `<span class="pulse-dot"></span>${data.status.snapshotCount > 0 ? 'Clean' : 'Ready'}`;
+      }
+
+      renderTimeline();
+      renderIntegrations();
+
+      if (!silent) {
+        if (state.selectedId && state.snapshots.some((s) => s.id === state.selectedId)) {
+          await selectSnapshot(state.selectedId, false);
+        } else if (state.snapshots.length > 0) {
+          await selectSnapshot(state.snapshots[0].id, false);
+        } else {
+          $('fileList').innerHTML = '<div class="empty-msg">Click "Save" above to create your first snapshot.</div>';
+          $('restoreBtn').disabled = true;
+          $('dryRunBtn').disabled = true;
+        }
+      }
+    }
+
+    function renderTimeline() {
+      const filtered = state.agentFilter === 'all'
+        ? state.snapshots
+        : state.snapshots.filter((s) => s.agent === state.agentFilter);
+
+      const totalCells = 112;
+      const chronological = [...filtered].reverse();
+      const offset = Math.max(0, totalCells - chronological.length);
+      const hm = $('heatmap');
+      const tip = $('tooltip');
+      hm.innerHTML = '';
+
+      for (let i = 0; i < totalCells; i += 1) {
+        const div = document.createElement('div');
+        const snap = i >= offset ? chronological[i - offset] : null;
+        if (!snap) {
+          div.className = 'cell empty';
+        } else {
+          const sum = (snap.summary?.added || 0) + (snap.summary?.modified || 0) + (snap.summary?.deleted || 0);
+          const lvl = sum >= 10 ? 4 : sum >= 5 ? 3 : sum >= 2 ? 2 : 1;
+          div.className = `cell lvl-${lvl} ${snap.id === state.selectedId ? 'selected' : ''}`;
+          const pin = document.createElement('span');
+          pin.className = 'agent-pin';
+          pin.style.background = AGENT_COLORS[snap.agent] || AGENT_COLORS.manual;
+          div.appendChild(pin);
+
+          div.onmouseenter = (e) => {
+            tip.innerHTML = `
+              <div style="font-weight:700;margin-bottom:2px">${escapeHtml(snap.label)}</div>
+              <div style="font-family:var(--font-mono);color:${AGENT_COLORS[snap.agent] || '#a8a49b'};font-size:11px">
+                ${escapeHtml(snap.id)} · ${escapeHtml(AGENT_LABELS[snap.agent] || 'Manual')}
+              </div>
+              <div style="color:#a8a49b;font-size:11px;margin-top:2px">
+                +${snap.summary.added} ~${snap.summary.modified} -${snap.summary.deleted} · ${snap.timestamp.replace('T', ' ').slice(0, 16)}
+              </div>`;
+            tip.style.display = 'block';
+            tip.style.left = Math.min(window.innerWidth - 270, e.clientX + 14) + 'px';
+            tip.style.top = (e.clientY + 14) + 'px';
+          };
+          div.onmousemove = (e) => {
+            tip.style.left = Math.min(window.innerWidth - 270, e.clientX + 14) + 'px';
+            tip.style.top = (e.clientY + 14) + 'px';
+          };
+          div.onmouseleave = () => { tip.style.display = 'none'; };
+          div.onclick = () => selectSnapshot(snap.id, true);
+        }
+        hm.appendChild(div);
+      }
+
+      const listEl = $('snapList');
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="empty-msg">No snapshots match this filter.</div>';
+        return;
+      }
+      listEl.innerHTML = filtered.slice(0, 25).map((s) => {
+        const time = s.timestamp.replace('T', ' ').slice(0, 19);
+        const color = AGENT_COLORS[s.agent] || AGENT_COLORS.manual;
+        return `
+          <div class="snap-row ${s.id === state.selectedId ? 'selected' : ''}" data-id="${escapeHtml(s.id)}">
+            <div>
+              <div class="snap-label">${escapeHtml(s.label)}</div>
+              <div class="snap-meta">
+                <span class="snap-id">${escapeHtml(s.id)}</span> ·
+                <span style="color:${color}">${escapeHtml(AGENT_LABELS[s.agent] || 'Manual')}</span> · ${time}
+              </div>
+            </div>
+            <div class="snap-meta">+${s.summary.added} ~${s.summary.modified} -${s.summary.deleted}</div>
+          </div>`;
+      }).join('');
+
+      listEl.querySelectorAll('.snap-row').forEach((row) => {
+        row.onclick = () => selectSnapshot(row.dataset.id, true);
+      });
+    }
+
+    async function selectSnapshot(id, sound = false) {
+      if (sound) playClick();
+      state.selectedId = id;
+      renderTimeline();
+      const data = await api(`/api/diff?project=${encodeURIComponent(state.activeProject)}&id=${encodeURIComponent(id)}`);
+      const s = data.snapshot;
+      $('inspectorSub').textContent = `${s.id} · "${s.label}"`;
+      const badge = $('inspectorAgent');
+      badge.classList.remove('hidden');
+      badge.textContent = AGENT_LABELS[s.agent] || 'Manual';
+      badge.style.color = AGENT_COLORS[s.agent] || AGENT_COLORS.manual;
+
+      const list = $('fileList');
+      if (data.entries.length === 0) {
+        list.innerHTML = '<div class="empty-msg">Working tree matches this snapshot cleanly.</div>';
+        $('restoreBtn').disabled = true;
+        $('dryRunBtn').disabled = true;
+        return;
+      }
+
+      $('restoreBtn').disabled = false;
+      $('dryRunBtn').disabled = false;
+
+      list.innerHTML = data.entries.map((entry, idx) => {
+        const diffHtml = entry.lines.length
+          ? entry.lines.map((line) => {
+              const cls = line.startsWith('+ ') ? 'diff-add' : line.startsWith('- ') ? 'diff-del' : 'diff-ctx';
+              return `<div class="${cls}">${escapeHtml(line)}</div>`;
+            }).join('')
+          : '<div class="diff-ctx">No line diff preview available.</div>';
+
+        const singleBtn = entry.status !== 'added'
+          ? `<button class="single-restore" data-file="${escapeHtml(entry.path)}" style="padding:3px 8px;font-size:11px">Restore</button>`
+          : '';
+
+        return `
+          <div class="file-item ${idx === 0 ? 'open' : ''}">
+            <div class="file-head">
+              <div class="file-path">${escapeHtml(entry.path)}</div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span class="badge ${entry.status}">${entry.status}</span>
+                ${singleBtn}
+              </div>
+            </div>
+            <div class="diff-box">${diffHtml}</div>
+          </div>`;
+      }).join('');
+
+      list.querySelectorAll('.file-head').forEach((h) => {
+        h.onclick = (e) => {
+          if (e.target.closest('button')) return;
+          h.parentElement.classList.toggle('open');
+        };
+      });
+
+      list.querySelectorAll('.single-restore').forEach((btn) => {
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          try {
+            const res = await api('/api/restore', {
+              method: 'POST',
+              body: JSON.stringify({ project: state.activeProject, id, file: btn.dataset.file }),
+            });
+            playChime();
+            showToast(`Restored ${btn.dataset.file}`, 'ok', res.backupId);
+            await loadState();
+          } catch (err) {
+            showToast(err.message, 'err');
+          }
+        };
+      });
+    }
+
+    function renderIntegrations() {
+      const grid = $('intGrid');
+      grid.innerHTML = state.integrations.map((a) => {
+        const cliTag = a.cliDetected
+          ? `<span class="pill clean">CLI found</span>`
+          : `<span class="pill">${escapeHtml(a.tier)}</span>`;
+        const connTag = a.connected
+          ? `<span class="pill clean">Connected</span>`
+          : `<span class="pill">Not connected</span>`;
+        return `
+          <div class="int-card" style="border-color:${a.connected ? a.color : 'var(--border)'}">
+            <div class="int-top">
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="dot" style="background:${a.color};width:11px;height:11px"></span>
+                <span class="int-name">${escapeHtml(a.name)}</span>
+              </div>
+              ${connTag}
+            </div>
+            <div class="int-detail">${escapeHtml(a.detail)}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">${cliTag}</div>
+            <div class="int-actions">
+              <button class="${a.connected ? '' : 'primary'} int-connect" data-agent="${escapeHtml(a.id)}">
+                ${a.connected ? 'Re-sync' : 'Connect'}
+              </button>
+              <button class="int-view" data-agent="${escapeHtml(a.id)}">View files</button>
+              ${a.connected ? `<button class="danger int-disconnect" data-agent="${escapeHtml(a.id)}">Disconnect</button>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+
+      grid.querySelectorAll('.int-connect').forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await api('/api/integrate', {
+              method: 'POST',
+              body: JSON.stringify({ project: state.activeProject, agent: btn.dataset.agent }),
+            });
+            playPop();
+            showToast(`Connected ${btn.dataset.agent}!`, 'ok');
+            await loadState();
+          } catch (err) {
+            showToast(err.message, 'err');
+          }
+        };
+      });
+
+      grid.querySelectorAll('.int-disconnect').forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await api('/api/disconnect', {
+              method: 'POST',
+              body: JSON.stringify({ project: state.activeProject, agent: btn.dataset.agent }),
+            });
+            playClick();
+            showToast(`Disconnected ${btn.dataset.agent}.`, 'ok');
+            await loadState();
+          } catch (err) {
+            showToast(err.message, 'err');
+          }
+        };
+      });
+
+      grid.querySelectorAll('.int-view').forEach((btn) => {
+        btn.onclick = () => {
+          const agent = state.integrations.find((x) => x.id === btn.dataset.agent);
+          if (!agent) return;
+          $('previewTitle').textContent = `${agent.name} — config files`;
+          $('previewSub').textContent = agent.cliPath ? `Detected CLI: ${agent.cliPath}` : 'CLI binary not found on PATH (rules still work in the project).';
+          $('previewBody').innerHTML = agent.files.map((f) => `
+            <div style="font-family:var(--font-mono);font-size:12px;margin-bottom:5px;color:${f.exists ? '#4ade80' : '#a8a49b'}">
+              ${f.exists ? 'EXISTS' : 'NOT CREATED'} — ${escapeHtml(f.path)}
+            </div>
+            ${f.preview ? `<pre class="config-preview">${escapeHtml(f.preview)}</pre>` : ''}
+          `).join('');
+          $('previewModal').classList.add('open');
+        };
+      });
+    }
+
+    async function loadBrowser(dirPath = '') {
+      try {
+        const qs = dirPath ? '?dir=' + encodeURIComponent(dirPath) : '';
+        const data = await api('/api/browse' + qs);
+        $('projectPathInput').value = data.current;
+        state.browseParent = data.parent;
+        $('browseUpBtn').disabled = !data.parent;
+        const list = $('browserList');
+        if (data.entries.length === 0) {
+          list.innerHTML = '<div class="empty-msg">No subfolders here.</div>';
+          return;
+        }
+        list.innerHTML = data.entries.map((e) => `
+          <div class="browser-row" data-path="${escapeHtml(e.path)}">
+            <span>${escapeHtml(e.name)}/</span>
+            <span style="display:flex;gap:5px">
+              ${e.hasGit ? '<span class="pill git" style="padding:1px 6px;font-size:10px">git</span>' : ''}
+              ${e.hasRewind ? '<span class="pill clean" style="padding:1px 6px;font-size:10px">rewind</span>' : ''}
+            </span>
+          </div>`).join('');
+        list.querySelectorAll('.browser-row').forEach((row) => {
+          row.onclick = () => { playClick(); loadBrowser(row.dataset.path); };
+        });
+      } catch (err) {
+        showToast(err.message, 'err');
+      }
+    }
+
+    // Event bindings
+    document.querySelectorAll('.tab').forEach((tab) => {
+      tab.onclick = () => {
+        playClick();
+        document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+        tab.classList.add('active');
+        $('tab-timeline').classList.toggle('hidden', tab.dataset.tab !== 'timeline');
+        $('tab-integrations').classList.toggle('hidden', tab.dataset.tab !== 'integrations');
+      };
+    });
+
+    document.querySelectorAll('#agentFilters .chip').forEach((chip) => {
+      chip.onclick = () => {
+        playClick();
+        document.querySelectorAll('#agentFilters .chip').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        state.agentFilter = chip.dataset.agent;
+        renderTimeline();
+      };
+    });
+
+    $('soundToggleBtn').onclick = () => {
+      state.soundOn = !state.soundOn;
+      $('soundToggleBtn').textContent = state.soundOn ? 'Sound: ON' : 'Sound: OFF';
+      if (state.soundOn) playPop();
+    };
+
+    $('projectSelect').onchange = (e) => {
+      state.selectedId = null;
+      playClick();
+      loadState(e.target.value);
+    };
+    $('refreshBtn').onclick = () => { playClick(); loadState(); };
+
+    $('saveForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/save', {
+          method: 'POST',
+          body: JSON.stringify({
+            project: state.activeProject,
+            label: $('saveLabel').value.trim() || 'manual snapshot',
+            agent: $('saveAgent').value,
+          }),
+        });
+        $('saveLabel').value = '';
+        if (res.skipped) {
+          showToast('No changes since last snapshot.', 'ok');
+        } else {
+          state.selectedId = res.snapshot.id;
+          playPop();
+          showToast(`Saved ${res.snapshot.id}`, 'ok');
+        }
+        await loadState();
+      } catch (err) {
+        showToast(err.message, 'err');
+      }
+    };
+
+    $('dryRunBtn').onclick = async () => {
+      if (!state.selectedId) return;
+      try {
+        const res = await api('/api/restore', {
+          method: 'POST',
+          body: JSON.stringify({ project: state.activeProject, id: state.selectedId, dryRun: true }),
+        });
+        playClick();
+        showToast(`Dry run: ${res.restored.length} restored, ${res.deleted.length} removed.`, 'ok');
+      } catch (err) {
+        showToast(err.message, 'err');
+      }
+    };
+
+    $('restoreBtn').onclick = async () => {
+      if (!state.selectedId) return;
+      try {
+        const res = await api('/api/restore', {
+          method: 'POST',
+          body: JSON.stringify({ project: state.activeProject, id: state.selectedId }),
+        });
+        playChime();
+        showToast(`Rewound! (${res.restored.length} restored, ${res.deleted.length} removed)`, 'ok', res.backupId);
+        await loadState();
+      } catch (err) {
+        showToast(err.message, 'err');
+      }
+    };
+
+    $('toastUndoBtn').onclick = async () => {
+      if (!state.lastBackupId) return;
+      try {
+        await api('/api/restore', {
+          method: 'POST',
+          body: JSON.stringify({ project: state.activeProject, id: state.lastBackupId }),
+        });
+        playPop();
+        showToast('Restore undone cleanly.', 'ok');
+        await loadState();
+      } catch (err) {
+        showToast(err.message, 'err');
+      }
+    };
+
+    $('connectAllBtn').onclick = async () => {
+      try {
+        await api('/api/integrate', {
+          method: 'POST',
+          body: JSON.stringify({ project: state.activeProject, agent: 'all' }),
+        });
+        playChime();
+        showToast('All 4 AI agent connectors active!', 'ok');
+        await loadState();
+      } catch (err) {
+        showToast(err.message, 'err');
+      }
+    };
+
+    $('pruneBtn').onclick = async () => {
+      try {
+        const res = await api('/api/prune', {
+          method: 'POST',
+          body: JSON.stringify({ project: state.activeProject, keep: 50 }),
+        });
+        playClick();
+        showToast(`Pruned ${res.removedSnapshots} snapshot(s), freed ${formatBytes(res.freedBytes)}.`, 'ok');
+        await loadState();
+      } catch (err) {
+        showToast(err.message, 'err');
+      }
+    };
+
+    $('addProjectBtn').onclick = () => {
+      $('projectModal').classList.add('open');
+      loadBrowser(state.activeProject || '');
+    };
+    $('browseUpBtn').onclick = () => { if (state.browseParent) loadBrowser(state.browseParent); };
+    $('cancelProjectBtn').onclick = () => $('projectModal').classList.remove('open');
+    $('closePreviewBtn').onclick = () => $('previewModal').classList.remove('open');
+    $('confirmProjectBtn').onclick = async () => {
+      const p = $('projectPathInput').value.trim();
+      if (!p) return;
+      try {
+        const res = await api('/api/projects', { method: 'POST', body: JSON.stringify({ path: p }) });
+        $('projectModal').classList.remove('open');
+        state.selectedId = null;
+        playPop();
+        showToast(`Opened ${res.project.name}`, 'ok');
+        await loadState(res.project.path);
+      } catch (err) {
+        showToast(err.message, 'err');
+      }
+    };
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        $('saveForm').requestSubmit();
+      } else if (e.key === 'Escape') {
+        $('projectModal').classList.remove('open');
+        $('previewModal').classList.remove('open');
+      }
+    });
+
+    // Live auto-refresh every 5 seconds
+    setInterval(() => {
+      if (state.activeProject) loadState(state.activeProject, true).catch(() => {});
+    }, 5000);
+
+    loadState().catch((err) => showToast(err.message, 'err'));
+  </script>
+</body>
+</html>

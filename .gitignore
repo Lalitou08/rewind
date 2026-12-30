@@ -1,0 +1,6 @@
+.rewind/
+node_modules/
+desktop/node_modules/
+desktop/dist/
+.DS_Store
+*.log

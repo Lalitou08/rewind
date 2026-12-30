@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=rewind
+Comment=Local time-machine app for AI coding agents
+Exec=sh -c "rewind app"
+Terminal=false
+Categories=Development;Utility;
