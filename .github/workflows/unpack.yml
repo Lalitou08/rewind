@@ -1,1 +1,38 @@
-
+name: Unpack rewind v1.0.0
+on:
+  push:
+    paths:
+      - '.github/workflows/unpack.yml'
+      - 'rewind_bundle.json'
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract rewind v1.0.0 files (skip .github/workflows)
+        run: |
+          python3 - << 'PY'
+          import json, os, pathlib
+          data = json.loads(pathlib.Path("rewind_bundle.json").read_text(encoding="utf-8"))
+          count = 0
+          for rel, meta in data.items():
+              if rel.startswith(".github/workflows/"):
+                  continue
+              dest = pathlib.Path(rel)
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_text(meta["content"], encoding="utf-8")
+              os.chmod(dest, 0o755 if meta.get("exec") else 0o644)
+              count += 1
+          print(f"Extracted {count} files.")
+          PY
+          if [ -f rewind-installation-guide.pdf ]; then
+            mkdir -p docs
+            mv rewind-installation-guide.pdf docs/rewind-installation-guide.pdf
+          fi
+          rm -f rewind_bundle.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || (git commit -m "feat: unpack rewind v1.0.0 repository files and docs" && git push)
