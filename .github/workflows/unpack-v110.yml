@@ -1,0 +1,38 @@
+name: Unpack & Tag rewind v1.1.0
+on:
+  push:
+    paths:
+      - '.github/workflows/unpack-v110.yml'
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extract v1.1.0 files and tag release
+        run: |
+          python3 - << 'PY'
+          import json, os, pathlib
+          data = json.loads(pathlib.Path("rewind_v1.1.0_bundle.json").read_text(encoding="utf-8"))
+          count = 0
+          for rel, meta in data.items():
+              if rel.startswith(".github/workflows/"):
+                  continue
+              dest = pathlib.Path(rel)
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_text(meta["content"], encoding="utf-8")
+              os.chmod(dest, 0o755 if meta.get("exec") else 0o644)
+              count += 1
+          print(f"Extracted {count} files.")
+          PY
+          rm -f rewind_v1.1.0_bundle.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "feat: release rewind v1.1.0 (real MCP server + nolanhq)"
+          git push origin main
+          git tag -f v1.1.0
+          git push -f origin v1.1.0
